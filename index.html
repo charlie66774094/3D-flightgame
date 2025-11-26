@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>王牌空战：导弹锁定版</title>
+    <title>王牌空战：雷达锁定版</title>
     <style>
-        body { margin: 0; overflow: hidden; background-color: #87CEEB; font-family: 'Segoe UI', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Segoe UI', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
         
         /* --- HUD (抬头显示) --- */
         #ui-layer {
@@ -14,16 +14,28 @@
         }
 
         #score-board {
-            position: absolute; top: 20px; left: 20px;
+            position: absolute; top: 20px; left: 180px; /* 移到雷达右侧 */
             color: #00ff00; text-shadow: 1px 1px 0 #000;
             font-size: 18px; font-weight: bold;
+        }
+
+        /* 雷达小地图 */
+        #minimap {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 150px;
+            height: 150px;
+            background: rgba(0, 20, 30, 0.5);
+            border: 2px solid rgba(0, 255, 255, 0.3);
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.2);
         }
 
         /* 警告文字 */
         #warning {
             display: none; position: absolute; top: 15%; width: 100%;
             text-align: center; color: red; font-size: 24px; font-weight: 900;
-            text-shadow: 2px 2px 0 black; letter-spacing: 2px;
             animation: flash 0.3s infinite;
         }
         @keyframes flash { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
@@ -46,69 +58,72 @@
             transform: translate(-50%, -50%);
             border: 2px dashed rgba(255, 255, 255, 0.3);
             border-radius: 50%;
-            box-sizing: border-box;
             transition: border-color 0.2s;
         }
-        /* 锁定进度动画 */
         .locking { border-color: yellow !important; border-style: solid !important; animation: spin 2s linear infinite; }
         .locked { border-color: red !important; border-width: 4px !important; border-style: solid !important; background: rgba(255, 0, 0, 0.1); animation: pulse 0.5s infinite; }
         
         @keyframes spin { 0% { transform: translate(-50%, -50%) rotate(0deg); } 100% { transform: translate(-50%, -50%) rotate(360deg); } }
         @keyframes pulse { 0% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.1); } 100% { transform: translate(-50%, -50%) scale(1); } }
 
+        /* 目标锁定框 (用于框住敌机) */
+        #target-box-container {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 9;
+        }
+        .target-box {
+            position: absolute;
+            top: 0; left: 0;
+            width: 50px; height: 50px;
+            border: 1px solid rgba(0, 255, 0, 0.7); /* 默认绿色 */
+            box-sizing: border-box;
+            display: none; /* 默认隐藏 */
+            transition: width 0.1s, height 0.1s;
+        }
+        .target-box.locked {
+            border-color: red !important;
+            border-width: 2px;
+            background: rgba(255, 0, 0, 0.1);
+        }
+
         /* --- 操控区 --- */
         #mobile-controls { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; }
         .zone { position: absolute; bottom: 40px; width: 140px; height: 140px; pointer-events: auto; }
         #zone-left { left: 20px; }
         #zone-right { right: 20px; }
-
-        #action-buttons {
-            position: absolute; bottom: 180px; right: 20px;
-            display: flex; flex-direction: column; gap: 15px; pointer-events: auto; align-items: flex-end;
-        }
-        .game-btn {
-            width: 65px; height: 65px; border-radius: 50%;
-            border: 2px solid rgba(255,255,255,0.8); color: white;
-            font-weight: bold; font-size: 14px;
-            display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.5); text-transform: uppercase;
-        }
-        .btn-fire { background: rgba(0, 255, 255, 0.4); border-color: cyan; }
-        .btn-fire:active { background: cyan; color: black; }
-        
+        #action-buttons { position: absolute; bottom: 180px; right: 20px; display: flex; flex-direction: column; gap: 15px; pointer-events: auto; align-items: flex-end; }
+        .game-btn { width: 65px; height: 65px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.8); color: white; font-weight: bold; font-size: 14px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 8px rgba(0,0,0,0.5); text-transform: uppercase; }
+        .btn-fire { background: rgba(0, 255, 255, 0.4); border-color: cyan; } .btn-fire:active { background: cyan; color: black; }
         .btn-missile { background: rgba(100, 100, 100, 0.5); border-color: #555; opacity: 0.5; transition: 0.3s; }
         .btn-missile.ready { background: rgba(255, 0, 0, 0.6); border-color: red; opacity: 1; animation: pulse-btn 1s infinite; }
-        
         .btn-flare { background: rgba(255, 165, 0, 0.6); width: 50px; height: 50px; font-size: 12px;}
-
         @keyframes pulse-btn { 0% { box-shadow: 0 0 0 0 rgba(255, 0, 0, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(255, 0, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 0, 0, 0); } }
 
-        #game-over {
-            display: none; position: absolute; top: 50%; left: 50%;
-            transform: translate(-50%, -50%); color: white;
-            text-align: center; background: rgba(0, 0, 0, 0.9);
-            padding: 40px; border-radius: 12px; z-index: 30; pointer-events: auto;
-            border: 2px solid red; width: 80%; max-width: 400px;
-        }
-        button.restart {
-            padding: 12px 30px; font-size: 20px; background: #d32f2f;
-            color: white; border: none; border-radius: 5px; margin-top: 20px;
-        }
+        #game-over { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; text-align: center; background: rgba(0, 0, 0, 0.9); padding: 40px; border-radius: 12px; z-index: 30; pointer-events: auto; border: 2px solid red; width: 80%; max-width: 400px; }
+        button.restart { padding: 12px 30px; font-size: 20px; background: #d32f2f; color: white; border: none; border-radius: 5px; margin-top: 20px; }
     </style>
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.9.0/nipplejs.min.js"></script>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/postprocessing/UnrealBloomPass.js"></script>
 </head>
 <body>
 
     <div id="ui-layer">
+        <canvas id="minimap"></canvas>
+
         <div id="score-board">
             KILL: <span id="score">0</span> | HP: <span id="health">100</span>%
         </div>
         <div id="warning">⚠ 被锁定 ⚠</div>
         <div id="crosshair"></div>
         <div id="lock-ring"></div>
+
+        <div id="target-box-container"></div>
     </div>
 
     <div id="mobile-controls">
@@ -130,12 +145,15 @@
 <script>
     // --- 游戏设置 ---
     const SETTINGS = {
-        lockTimeNeeded: 120, // 需要多少帧才能锁定 (60fps下约2秒)
-        lockAngle: 0.94, // 向量点积阈值，大约是屏幕中心20度角
+        lockTimeNeeded: 120, 
+        lockAngle: 0.94, 
         bulletSpeed: 25,
-        missileSpeed: 4, // 初始速度
+        missileSpeed: 4, 
         missileMaxSpeed: 10,
-        missileTurnRate: 0.15 // 导弹追踪灵敏度
+        missileTurnRate: 0.15,
+        maxEnemies: 12,
+        minimapScale: 0.15, // 缩小比例
+        minimapRange: 800  // 雷达最大显示范围
     };
 
     const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 900;
@@ -145,12 +163,10 @@
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0x87CEEB, 200, 1000);
     scene.background = new THREE.Color(0x87CEEB);
-
     const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2000);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 稍微降低分辨率保帧率
-    renderer.shadowMap.enabled = true; 
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     document.body.appendChild(renderer.domElement);
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.8));
@@ -159,27 +175,41 @@
     dirLight.castShadow = true;
     scene.add(dirLight);
 
-    // --- 游戏状态 ---
-    let score = 0;
-    let health = 100;
-    let isGameOver = false;
-    let flaresActive = false;
+    // --- Post-Processing: Bloom (发光特效) ---
+    const renderScene = new THREE.RenderPass(scene, camera);
+    const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.2, 0.5, 0.8);
+    // strength, radius, threshold (阈值设低一点，让子弹也能发光)
+    bloomPass.threshold = 0.5;
+    bloomPass.strength = 1.0; 
+    bloomPass.radius = 0.4;
     
-    // 实体池
-    const bullets = [];
-    const missiles = []; // 玩家发射的导弹
-    const enemies = [];
-    const particles = [];
-    const flares = [];
-    const trails = [];
-
-    // 锁定系统变量
-    let lockTimer = 0;
-    let lockedTarget = null; // 当前正在锁定的那个敌人对象
-    let isLocked = false; // 是否已经完成锁定
-
+    const composer = new THREE.EffectComposer(renderer);
+    composer.addPass(renderScene);
+    composer.addPass(bloomPass);
+    
+    // --- 游戏状态 ---
+    let score = 0, health = 100, isGameOver = false, flaresActive = false;
+    const bullets = [], missiles = [], enemies = [], particles = [], flares = [], trails = [];
+    let lockTimer = 0, lockedTarget = null, isLocked = false;
     const inputs = { throttle: 0, yaw: 0, pitch: 0, roll: 0, firing: false };
     const simplex = new SimplexNoise();
+    
+    // --- HUD 元素 ---
+    const minimap = document.getElementById('minimap');
+    minimap.width = 150; minimap.height = 150;
+    const minimapCtx = minimap.getContext('2d');
+    const targetBoxContainer = document.getElementById('target-box-container');
+    const targetBoxes = []; // 目标框 DOM 元素池
+    const tempVector = new THREE.Vector3(); // 用于计算的临时向量，避免GC
+    const cameraDir = new THREE.Vector3();
+
+    // 初始化目标框池
+    for (let i = 0; i < SETTINGS.maxEnemies; i++) {
+        const box = document.createElement('div');
+        box.className = 'target-box';
+        targetBoxContainer.appendChild(box);
+        targetBoxes.push(box);
+    }
 
     // --- 1. 构建场景对象 ---
 
@@ -188,8 +218,7 @@
         const posAttribute = geometry.attributes.position;
         const colors = [];
         for (let i = 0; i < posAttribute.count; i++) {
-            const x = posAttribute.getX(i);
-            const y = posAttribute.getY(i);
+            const x = posAttribute.getX(i); const y = posAttribute.getY(i);
             let z = simplex.noise2D(x * 0.0008, y * 0.0008) * 120;
             posAttribute.setZ(i, z);
             if (z < -20) colors.push(0, 0.3, 0.7);
@@ -199,9 +228,7 @@
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
         geometry.computeVertexNormals();
         const terrain = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-        terrain.rotation.x = -Math.PI / 2;
-        terrain.receiveShadow = true;
-        terrain.position.y = -120;
+        terrain.rotation.x = -Math.PI / 2; terrain.position.y = -120;
         scene.add(terrain);
     }
     createTerrain();
@@ -217,178 +244,187 @@
 
     // --- 2. 输入控制 ---
     if (isMobile) {
-        // 左摇杆
-        nipplejs.create({ zone: document.getElementById('zone-left'), mode: 'static', position: {left: '50%', top: '50%'}, color: 'white' })
-        .on('move', (evt, data) => { inputs.throttle = data.vector.y; inputs.yaw = -data.vector.x; })
-        .on('end', () => { inputs.throttle = 0; inputs.yaw = 0; });
-        
-        // 右摇杆
-        nipplejs.create({ zone: document.getElementById('zone-right'), mode: 'static', position: {left: '50%', top: '50%'}, color: 'white' })
-        .on('move', (evt, data) => { inputs.roll = -data.vector.x; inputs.pitch = -data.vector.y; })
-        .on('end', () => { inputs.roll = 0; inputs.pitch = 0; });
-
-        // 按钮
+        nipplejs.create({ zone: document.getElementById('zone-left'), mode: 'static', position: {left: '50%', top: '50%'}, color: 'white' }).on('move', (e, d) => { inputs.throttle = d.vector.y; inputs.yaw = -d.vector.x; }).on('end', () => { inputs.throttle = 0; inputs.yaw = 0; });
+        nipplejs.create({ zone: document.getElementById('zone-right'), mode: 'static', position: {left: '50%', top: '50%'}, color: 'white' }).on('move', (e, d) => { inputs.roll = -d.vector.x; inputs.pitch = -d.vector.y; }).on('end', () => { inputs.roll = 0; inputs.pitch = 0; });
         const btnFire = document.getElementById('btn-fire');
         btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); inputs.firing = true; });
         btnFire.addEventListener('touchend', (e) => { e.preventDefault(); inputs.firing = false; });
-        
         document.getElementById('btn-flare').addEventListener('touchstart', (e) => { e.preventDefault(); deployFlare(); });
-        
-        // 导弹发射按钮
-        document.getElementById('btn-missile').addEventListener('touchstart', (e) => { 
-            e.preventDefault(); 
-            if(isLocked && lockedTarget) fireMissile(); 
-        });
+        document.getElementById('btn-missile').addEventListener('touchstart', (e) => { e.preventDefault(); if(isLocked && lockedTarget) fireMissile(); });
     } else {
-        // PC 调试用
-        document.addEventListener('keydown', e => { 
-            if(e.code==='Space') inputs.firing=true; 
-            if(e.key==='f') deployFlare();
-            if(e.key==='g' && isLocked) fireMissile();
-        });
+        document.addEventListener('keydown', e => { if(e.code==='Space') inputs.firing=true; if(e.key==='f') deployFlare(); if(e.key==='g' && isLocked) fireMissile(); });
         document.addEventListener('keyup', e => { if(e.code==='Space') inputs.firing=false; });
         document.addEventListener('mousemove', e => { inputs.roll = -((e.clientX/innerWidth)*2-1); inputs.pitch = -((e.clientY/innerHeight)*2-1); });
     }
 
     // --- 3. 战斗系统逻辑 ---
 
-    // 3.1 诱饵
+    function deployFlare() { /* ... (代码不变) ... */ }
+    function fireMissile() { /* ... (代码不变) ... */ }
+    
+    // (之前3.1, 3.2 的代码折叠，和上个版本一样)
     function deployFlare() {
         if(flaresActive) return;
         flaresActive = true;
         setTimeout(() => { flaresActive = false; }, 3000);
         for(let i=0; i<10; i++) {
-            const f = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshBasicMaterial({color: 0xff4400}));
+            // 诱饵弹使用发光材质
+            const f = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshBasicMaterial({color: 0xff8800}));
             f.position.copy(player.position).add(new THREE.Vector3((Math.random()-0.5)*5,0,5));
             f.userData = { life: 60, vel: new THREE.Vector3((Math.random()-0.5), (Math.random()-0.5), 1).applyQuaternion(player.quaternion) };
             flares.push(f); scene.add(f);
         }
     }
-
-    // 3.2 发射导弹
     function fireMissile() {
         if(!lockedTarget) return;
-
-        // 视觉：发射一枚导弹
-        const mGeo = new THREE.CylinderGeometry(0.3, 0.3, 2, 8);
+        // 导弹使用发光材质
+        const mGeo = new THREE.CylinderGeometry(0.3, 0.3, 4, 8); // 更长一点
         mGeo.rotateX(Math.PI/2);
         const missile = new THREE.Mesh(mGeo, new THREE.MeshBasicMaterial({color: 0xffffff}));
-        
-        missile.position.copy(player.position);
-        missile.quaternion.copy(player.quaternion);
-        missile.translateY(-1); // 从机腹发射
-        
-        missile.userData = {
-            target: lockedTarget, // 锁定目标
-            speed: SETTINGS.missileSpeed,
-            life: 300 // 5秒寿命
-        };
-        
-        missiles.push(missile);
-        scene.add(missile);
-
-        // 重置锁定状态
-        isLocked = false;
-        lockTimer = 0;
-        updateLockUI(0);
+        missile.position.copy(player.position); missile.quaternion.copy(player.quaternion);
+        missile.translateY(-1); 
+        missile.userData = { target: lockedTarget, speed: SETTINGS.missileSpeed, life: 300 };
+        missiles.push(missile); scene.add(missile);
+        isLocked = false; lockTimer = 0; updateLockUI(0);
     }
-
+    
     // 3.3 锁定逻辑检测
     function updateLockSystem() {
-        if(enemies.length === 0) {
-            resetLock();
-            return;
-        }
-
-        // 1. 找到屏幕中心那个敌人 (点积判断角度)
-        const playerDir = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quaternion).normalize();
-        let bestCandidate = null;
-        let maxDot = -1;
+        if(enemies.length === 0) { resetLock(); return; }
+        const playerDir = camera.getWorldDirection(cameraDir).normalize();
+        let bestCandidate = null, maxDot = -1;
 
         enemies.forEach(e => {
             const dirToEnemy = e.position.clone().sub(player.position).normalize();
-            const dot = playerDir.dot(dirToEnemy); // 1.0 = 正前方, 0 = 侧面
-            
-            // 必须在射程内 (< 800) 且在角度阈值内
-            if (dot > SETTINGS.lockAngle && e.position.distanceTo(player.position) < 800) {
-                if (dot > maxDot) {
-                    maxDot = dot;
-                    bestCandidate = e;
-                }
+            const dot = playerDir.dot(dirToEnemy); 
+            if (dot > SETTINGS.lockAngle && e.position.distanceTo(player.position) < 1000) {
+                if (dot > maxDot) { maxDot = dot; bestCandidate = e; }
             }
         });
-
-        // 2. 状态更新
         if (bestCandidate) {
-            if (lockedTarget !== bestCandidate) {
-                // 换了目标，重置进度
-                lockTimer = 0;
-                lockedTarget = bestCandidate;
-                isLocked = false;
-            } else {
-                // 保持瞄准同一目标，增加进度
-                if (!isLocked) {
-                    lockTimer++;
-                    if (lockTimer >= SETTINGS.lockTimeNeeded) {
-                        isLocked = true; // 锁定完成！
-                    }
-                }
-            }
+            if (lockedTarget !== bestCandidate) { lockTimer = 0; lockedTarget = bestCandidate; isLocked = false; }
+            else { if (!isLocked) { lockTimer++; if (lockTimer >= SETTINGS.lockTimeNeeded) { isLocked = true; }}}
         } else {
-            // 丢失目标
-            if (lockTimer > 0) lockTimer -= 2; // 缓慢衰减
-            else resetLock();
+            if (lockTimer > 0) lockTimer -= 2; else resetLock();
         }
-
-        // 3. 更新UI
         updateLockUI(bestCandidate ? (lockTimer / SETTINGS.lockTimeNeeded) : 0);
     }
-
-    function resetLock() {
-        lockedTarget = null;
-        isLocked = false;
-        lockTimer = 0;
-        updateLockUI(0);
-    }
-
+    function resetLock() { lockedTarget = null; isLocked = false; lockTimer = 0; updateLockUI(0); }
     function updateLockUI(progress) {
         const ring = document.getElementById('lock-ring');
         const btn = document.getElementById('btn-missile');
-
-        if (isLocked) {
-            ring.className = 'locked';
-            btn.classList.add('ready');
-        } else if (progress > 0) {
-            ring.className = 'locking';
-            ring.style.borderColor = `rgba(255, 255, 0, ${0.3 + progress * 0.7})`;
-            btn.classList.remove('ready');
-        } else {
-            ring.className = ''; // Reset
-            ring.style.borderColor = 'rgba(255, 255, 255, 0.3)';
-            btn.classList.remove('ready');
-        }
+        if (isLocked) { ring.className = 'locked'; btn.classList.add('ready'); }
+        else if (progress > 0) { ring.className = 'locking'; ring.style.borderColor = `rgba(255, 255, 0, ${0.3 + progress * 0.7})`; btn.classList.remove('ready'); }
+        else { ring.className = ''; ring.style.borderColor = 'rgba(255, 255, 255, 0.3)'; btn.classList.remove('ready'); }
     }
 
-    // 敌人生成 (沿用之前的激进版)
+    // 3.4 敌人生成
     function spawnEnemy() {
-        if (isGameOver) return;
+        if (isGameOver || enemies.length > SETTINGS.maxEnemies) return;
         const eGroup = new THREE.Group();
         const body = new THREE.Mesh(new THREE.ConeGeometry(2, 15, 4), new THREE.MeshPhongMaterial({color: 0xff3333}));
         body.rotation.x = -Math.PI/2; eGroup.add(body);
         
-        // 生成在前方
-        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quaternion);
-        const center = player.position.clone().add(forward.multiplyScalar(600));
-        eGroup.position.set(center.x + (Math.random()-0.5)*300, center.y + (Math.random()-0.5)*100, center.z);
-        eGroup.lookAt(player.position);
+        // **修改：放大敌机**
+        eGroup.scale.set(1.5, 1.5, 1.5);
         
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quaternion);
+        const center = player.position.clone().add(forward.multiplyScalar(800));
+        eGroup.position.set(center.x + (Math.random()-0.5)*400, center.y + (Math.random()-0.5)*150, center.z);
+        eGroup.lookAt(player.position);
         eGroup.userData = { speed: 3.5, turnRate: 0.1, id: Math.random() };
         enemies.push(eGroup);
         scene.add(eGroup);
     }
     setInterval(spawnEnemy, 1800);
 
-    // --- 4. 主循环 ---
+    // --- 4. HUD 更新 (小地图 & 目标框) ---
+    function updateHUD() {
+        // --- 4.1 绘制小地图 ---
+        const ctx = minimapCtx;
+        const mapSize = 150;
+        const mapCenter = mapSize / 2;
+        
+        ctx.clearRect(0, 0, mapSize, mapSize);
+        
+        // 获取玩家Y轴朝向
+        camera.getWorldDirection(cameraDir);
+        const playerAngle = Math.atan2(cameraDir.x, cameraDir.z); // X和Z平面上的角度
+
+        // 绘制玩家 (中心向上的三角)
+        ctx.save();
+        ctx.translate(mapCenter, mapCenter);
+        ctx.fillStyle = "white";
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(4, 4);
+        ctx.lineTo(-4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 绘制敌人
+        ctx.fillStyle = "red";
+        enemies.forEach(e => {
+            const dx = e.position.x - player.position.x;
+            const dz = e.position.z - player.position.z;
+            const dist = Math.sqrt(dx*dx + dz*dz);
+            
+            if (dist > SETTINGS.minimapRange) return; // 雷达范围外
+
+            // 旋转坐标系，使玩家始终朝上
+            const rotatedX = dx * Math.cos(-playerAngle) - dz * Math.sin(-playerAngle);
+            const rotatedZ = dx * Math.sin(-playerAngle) + dz * Math.cos(-playerAngle);
+
+            // 转换到地图坐标
+            const mapX = mapCenter + rotatedX * SETTINGS.minimapScale;
+            const mapY = mapCenter + rotatedZ * SETTINGS.minimapScale; // Z轴是地图的Y轴
+
+            // 绘制点
+            ctx.beginPath();
+            ctx.arc(mapX, mapY, 3, 0, 2 * Math.PI);
+            ctx.fill();
+        });
+
+        // --- 4.2 绘制目标框 ---
+        targetBoxes.forEach((box, index) => {
+            if (index >= enemies.length) {
+                box.style.display = 'none'; // 隐藏多余的框
+                return;
+            }
+
+            const e = enemies[index];
+            const dist = e.position.distanceTo(player.position);
+            
+            // 投影到屏幕
+            tempVector.copy(e.position).project(camera);
+
+            // 检查是否在屏幕前 (z < 1) 且在可视范围内
+            if (tempVector.z < 1 && dist < 1200) {
+                const screenX = (tempVector.x * 0.5 + 0.5) * window.innerWidth;
+                const screenY = (-tempVector.y * 0.5 + 0.5) * window.innerHeight;
+
+                // 根据距离缩放
+                const scale = Math.max(0.3, 1 - dist / 1200) * 80; // 基础大小80px
+                
+                box.style.width = `${scale}px`;
+                box.style.height = `${scale}px`;
+                box.style.transform = `translate(-50%, -50%) translate(${screenX}px, ${screenY}px)`;
+                box.style.display = 'block';
+
+                // 如果是锁定的目标，标红
+                if (e === lockedTarget) {
+                    box.classList.add('locked');
+                } else {
+                    box.classList.remove('locked');
+                }
+            } else {
+                box.style.display = 'none';
+            }
+        });
+    }
+
+    // --- 5. 主循环 ---
     function update() {
         if (isGameOver) return;
 
@@ -407,10 +443,16 @@
 
         // 锁定逻辑
         updateLockSystem();
+        
+        // HUD 更新
+        updateHUD();
 
-        // 射击 (机枪) - 子弹更亮更明显
+        // 射击 (机枪) - **使用发光材质**
         if (inputs.firing && score % 4 === 0) {
-            const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 6), new THREE.MeshBasicMaterial({color: 0x00ffff})); // 青色激光
+            const b = new THREE.Mesh(
+                new THREE.BoxGeometry(0.5, 0.5, 8), // 更粗更长
+                new THREE.MeshBasicMaterial({color: 0x00ffff}) // 高亮青色
+            );
             b.position.copy(player.position).translateZ(-5);
             b.quaternion.copy(player.quaternion);
             b.userData = { vel: new THREE.Vector3(0,0,-SETTINGS.bulletSpeed).applyQuaternion(player.quaternion), life: 60 };
@@ -421,51 +463,30 @@
 
         // 1. 导弹追踪逻辑
         for (let i = missiles.length - 1; i >= 0; i--) {
-            const m = missiles[i];
-            const target = m.userData.target;
-            
-            // 如果目标还活着，修正航向
+            const m = missiles[i]; const target = m.userData.target;
             if (target && enemies.includes(target)) {
                 const targetPos = target.position.clone();
                 const dir = targetPos.sub(m.position).normalize();
-                
-                // 加速
                 if(m.userData.speed < SETTINGS.missileMaxSpeed) m.userData.speed += 0.2;
-                
-                // 转向目标 (Quaternion Slerp)
-                const targetQt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), dir); // 假设导弹模型朝向-Z
-                // 由于Cylinder默认朝上(Y)，我们之前rotateX了，这里需要注意坐标系，简化处理让它直接朝向位置
-                // 这里为了简单，直接用 lookAt，然后插值位置 (模拟追踪)
-                
-                // 简易追踪算法：混合当前向量和目标向量
                 const currentVel = new THREE.Vector3(0,0, -m.userData.speed).applyQuaternion(m.quaternion);
                 const desiredVel = dir.multiplyScalar(m.userData.speed);
                 const newVel = currentVel.lerp(desiredVel, SETTINGS.missileTurnRate);
-                
                 m.position.add(newVel);
                 m.lookAt(m.position.clone().add(newVel));
                 
-                // 尾烟
-                const t = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.5,0.5), new THREE.MeshBasicMaterial({color: 0xffffff, transparent:true, opacity:0.5}));
-                t.position.copy(m.position); t.userData={life:15}; trails.push(t); scene.add(t);
+                // 导弹尾焰 (发光)
+                const t = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshBasicMaterial({color: 0xffaa00}));
+                t.position.copy(m.position); t.userData={life:10}; trails.push(t); scene.add(t);
 
-                // 命中检测
                 if(m.position.distanceTo(target.position) < 15) {
-                    createExplosion(target.position, 0xff0000, 2); // 大爆炸
+                    createExplosion(target.position, 0xff0000, 2); 
                     scene.remove(target); enemies.splice(enemies.indexOf(target), 1);
                     scene.remove(m); missiles.splice(i, 1);
                     score += 5; document.getElementById('score').innerText = score;
-                    
-                    // 重置锁定
                     if(target === lockedTarget) resetLock();
                     continue;
                 }
-
-            } else {
-                // 目标丢了，直飞
-                m.translateZ(-m.userData.speed);
-            }
-
+            } else { m.translateZ(-m.userData.speed); }
             m.userData.life--;
             if(m.userData.life <= 0) { scene.remove(m); missiles.splice(i, 1); }
         }
@@ -476,29 +497,23 @@
         // 3. 敌人
         let isThreatened = false;
         for (let i = enemies.length - 1; i >= 0; i--) {
-            const e = enemies[i];
-            const dist = e.position.distanceTo(player.position);
-            
+            const e = enemies[i]; const dist = e.position.distanceTo(player.position);
             if(dist < 400) isThreatened = true;
-
             if(!flaresActive) {
-                // 疯狂冲锋 AI
                 const lead = new THREE.Vector3(0,0,-30).applyQuaternion(player.quaternion);
                 const targetPos = player.position.clone().add(lead);
                 const lookDir = targetPos.sub(e.position).normalize();
                 const targetQt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1), lookDir.negate());
                 e.quaternion.slerp(targetQt, e.userData.turnRate);
                 e.translateZ(e.userData.speed * (dist < 500 ? 1.4 : 1));
-            } else {
-                e.rotateY(0.1); e.translateZ(e.userData.speed);
-            }
-
-            // 尾迹
+            } else { e.rotateY(0.1); e.translateZ(e.userData.speed); }
+            
+            // 尾迹 (发光)
             if(Math.random()>0.6) {
-                const t = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshBasicMaterial({color:0xdddddd, transparent:true, opacity:0.5}));
+                const t = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshBasicMaterial({color:0xeeeeee, transparent:true, opacity:0.5}));
                 t.position.copy(e.position); t.userData={life:20}; trails.push(t); scene.add(t);
             }
-
+            
             // 被机枪击中
             for(let j=bullets.length-1; j>=0; j--) {
                 if(bullets[j].position.distanceTo(e.position) < 12) {
@@ -510,16 +525,13 @@
                     return;
                 }
             }
-            
             // 撞击玩家
             if(dist < 10) {
-                health -= 30;
-                document.getElementById('health').innerText = health;
+                health -= 30; document.getElementById('health').innerText = health;
                 createExplosion(e.position, 0xff0000, 1.5);
                 scene.remove(e); enemies.splice(i, 1);
                 if(health<=0) { isGameOver=true; document.getElementById('game-over').style.display='block'; document.getElementById('final-score').innerText=score; }
             }
-            
             if(dist > 1200) { scene.remove(e); enemies.splice(i, 1); if(e===lockedTarget) resetLock(); }
         }
         document.getElementById('warning').style.display = isThreatened && !flaresActive ? 'block' : 'none';
@@ -541,6 +553,7 @@
 
     function createExplosion(pos, color, scale=1) {
         for(let i=0; i<8*scale; i++) {
+            // 爆炸粒子也用发光材质
             const p = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5*scale), new THREE.MeshBasicMaterial({color: color}));
             p.position.copy(pos);
             p.userData = { vel: new THREE.Vector3((Math.random()-0.5)*6, (Math.random()-0.5)*6, (Math.random()-0.5)*6), life: 30 };
@@ -548,9 +561,25 @@
         }
     }
 
-    function animate() { requestAnimationFrame(animate); update(); renderer.render(scene, camera); }
+    // 6. 渲染循环 (使用 Composer)
+    function animate() { 
+        requestAnimationFrame(animate); 
+        update(); 
+        // renderer.render(scene, camera); // -> 被替换
+        composer.render(); // 使用特效合成器渲染
+    }
     animate();
-    window.addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+    // 7. 窗口缩放 (必须同时更新 Composer 和 Bloom)
+    window.addEventListener('resize', () => { 
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w/h; 
+        camera.updateProjectionMatrix(); 
+        renderer.setSize(w, h); 
+        composer.setSize(w, h); // 关键：同步更新 Composer
+        bloomPass.setSize(w, h); // 关键：同步更新 Bloom Pass
+    });
 
 </script>
 </body>
